@@ -1,0 +1,2 @@
+{"name":"My 2027","short_name":"My 2027","id":"./","start_url":"./","scope":"./","display":"standalone","orientation":"portrait","background_color":"#faf0cd","theme_color":"#faf0cd",
+"icons":[{"src":"icons/192.png","sizes":"192x192","type":"image/png"},{"src":"icons/512.png","sizes":"512x512","type":"image/png"},{"src":"icons/512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}]}
