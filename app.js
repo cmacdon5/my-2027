@@ -10,7 +10,7 @@ const ZONES=[['','Same as mine'],['America/New_York','Eastern'],['America/Chicag
 const P=[0,[25,5],[50,10]],DAYMS=864e5;
 const blank=()=>({v:1,uid:100,habits:[[],[],[]],todos:[],classes:[],friends:[],groups:[],family:[],
   cats:[{id:'c1',t:'Study',cls:1,eff:1},{id:'c2',t:'Family call',fam:1},{id:'c3',t:'Just social'},{id:'c4',t:'Workout'},{id:'c5',t:'Meal'},{id:'c6',t:'Creating'},{id:'c7',t:'Rest'}],
-  goals:[],books:[],res:[],events:[],lines:[],filters:[],cards:[],days:{},calls:[],log:[],col:{}});
+  goals:[],books:[],res:[],events:[],lines:[],filters:[],cards:[],days:{},calls:[],log:[],thoughts:[],col:{}});
 
 /* ---------- helpers ---------- */
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"'`]/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -25,9 +25,9 @@ const nowPart=()=>{const h=new Date().getHours();return h<4||h>=21?2:h<11?0:1};
 const isApp=()=>navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
 
 /* ---------- state ---------- */
-let S=null,T={cat:'',sub:'',who:['Alone'],mode:0,start:null,eff:80,manual:null,on:null,ph:''};
+let S=null,T={cat:'',sub:'',who:['Alone'],mode:0,start:null,eff:80,manual:null,on:null,ph:'',draft:''};
 let tab='now',when=nowPart(),editing=false,backup=false,incoming=null,hereAnyway=false,pick=null,card=null,ed=null,open=null,pv=0,mf=0,mb=0,rg=0,prev=null,tm,seen=td(),formDays=null,formFrom=null;
-const LISTS=['todos','classes','friends','groups','family','cats','goals','books','res','events','lines','filters','cards','calls','log'];
+const LISTS=['todos','classes','friends','groups','family','cats','goals','books','res','events','lines','filters','cards','calls','log','thoughts'];
 const DATE=/^\d{4}-\d\d-\d\d$/;
 function clean(o){ // accepts a setup or backup file, throws if it is something else
   if(!o||typeof o!=='object'||o.app!=='my2027'||!o.data||typeof o.data!=='object')throw Error('not ours');
@@ -35,7 +35,7 @@ function clean(o){ // accepts a setup or backup file, throws if it is something 
   if(!Array.isArray(d.habits)||d.habits.length!==3||!d.habits.every(Array.isArray))throw Error('habits');
   for(const k of LISTS){if(!Array.isArray(d[k])||d[k].some(x=>!x||typeof x!=='object'))throw Error(k)}
   for(const k of['days','col'])if(!d[k]||typeof d[k]!=='object'||Array.isArray(d[k]))throw Error(k);
-  if(d.log.some(x=>!DATE.test(x.on)||!(x.min>=0)||!Array.isArray(x.who))||d.calls.some(x=>!DATE.test(x.on))||d.events.some(x=>!DATE.test(x.on))||d.goals.some(x=>!Array.isArray(x.steps))||[...d.lines,...d.filters,...d.cards].some(x=>!Array.isArray(x.from)))throw Error('entries');
+  if(d.log.some(x=>!DATE.test(x.on)||!(x.min>=0)||!Array.isArray(x.who))||d.calls.some(x=>!DATE.test(x.on))||d.events.some(x=>!DATE.test(x.on))||d.thoughts.some(x=>!DATE.test(x.on)||typeof x.t!=='string')||d.goals.some(x=>!Array.isArray(x.steps))||[...d.lines,...d.filters,...d.cards].some(x=>!Array.isArray(x.from)))throw Error('entries');
   for(const k in d.days)if(!DATE.test(k)||!Array.isArray(d.days[k].d))throw Error('days');else d.days[k]={d:d.days[k].d,s:Array.isArray(d.days[k].s)?d.days[k].s:[],n:+d.days[k].n||0};
   for(const k in d.col)if(!/^#[0-9a-f]{6}$/i.test(d.col[k]))delete d.col[k];
   d.uid=Math.max(+d.uid||0,100);return d}
@@ -130,6 +130,7 @@ const F={
   family:x=>wrap('family',fin('f-t','Name',x.t)+fin('f-ev','Days between calls',x.every,'type="number" inputmode="decimal" min="1" max="365" step="any"')+fin('f-last','Last call',lastCall(x)||'',`type="date" max="${td()}"`)+`<label for="f-tz">Their time zone</label><select id="f-tz">${ZONES.map(z=>`<option value="${z[0]}" ${z[0]===(x.tz||'')?'selected':''}>${z[1]}</option>`).join('')}</select>`),
   goals:(x,add)=>wrap(add?'goals+':'goals',fin('f-t','Goal',x.t)+fin('f-on','Date, if it has one',x.on||'','type="date"')+fin('f-lab','What happens that day',x.lab||'','placeholder="race day"')+(add?'':chk('f-d','I did it',x.d)),add),
   events:(x,add)=>wrap(add?'events+':'events',fin('f-t','What',x.t,'placeholder="Birthday"')+fin('f-on','When',x.on||'','type="date"')+chk('f-yr','Every year',x.yr),add),
+  thoughts:x=>wrap('thoughts',`<label for="f-t">${long(x.on)}</label><textarea id="f-t" maxlength="4000">${esc(x.t)}</textarea>`),
   res:x=>wrap('res',fin('f-t','Resolution',x.t)),
   lines:x=>wrap('lines',fin('f-t','I\'m…',x.t)+`<label>What counts</label><div class="chips">${sources().map(([v,t],i)=>`<button type="button" id="src${i}" data-src="${esc(v)}" aria-pressed="${formFrom.includes(v)}">${esc(t)}</button>`).join('')}</div>`)};
 const sources=()=>{const seenT={};const h=S.habits.flatMap((L,p)=>leaves(L).filter(x=>!x.call).map(x=>['h:'+x.id,x.t,p]));h.forEach(x=>seenT[x[1]]=(seenT[x[1]]||0)+1);return[...h.map(([v,t,p])=>[v,seenT[t]>1?`${t} (${PARTS[p].toLowerCase()})`:t]),['calls','Family calls'],...S.cats.filter(c=>!c.fam).map(c=>['c:'+c.id,c.t+' time'])]};
@@ -175,6 +176,9 @@ const V={
     <button class="card" id="c-res" data-card="res"><h2>My new year's resolutions</h2><span class="huge">${S.res.length}</span><b>Add or change</b></button>
     <button class="card wide" id="c-days" data-card="days"><h2>Days left</h2><span class="tri">${ends().map(d=>`<span><span class="huge">${d.left}</span>${d.name}</span>`).join('')}</span></button>
     <button class="card wide fill" id="c-ev" data-card="ev"><h2>Big events</h2>${e?`<span class="huge">${dn(e)===0?'Today':dn(e)}</span><b>${dn(e)===0?'':dn(e)===1?'day until ':'days until '}${esc(e.t)}</b>${L.slice(1,3).map(x=>`<span class="nx"><span>${esc(x.t)}</span><span>${dn(x)}</span></span>`).join('')}`:'<b>Add your first one</b>'}</button></div>`},
+  thoughts(){const L=[...S.thoughts].sort((a,b)=>b.at-a.at),by={};L.forEach(x=>(by[x.on.slice(0,7)]=by[x.on.slice(0,7)]||[]).push(x));const yr=td().slice(0,4);
+    return head('Thoughts',L.length?String(L.length):'')+`<form class="f th" data-add="thoughts"><textarea id="think" aria-label="New thought" placeholder="A tiny reflection" maxlength="4000">${esc(T.draft)}</textarea><button class="big">Keep it</button></form>`
+    +(L.length?'<p class="hint">Tap one to change it. Swipe left to delete it.</p>':'')+Object.entries(by).map(([k,a])=>`<h2>${MO[+k.slice(5)-1]}${k.slice(0,4)===yr?'':' '+k.slice(0,4)}</h2><div class="ths">${rows(a,'thoughts',F.thoughts,()=>'',x=>long(x.on))}</div>`).join('')},
   progress(){return head('Progress')+seg('pv',['Votes','Month','Cards'],pv,'View')+[votes,month,wins][pv]()}};
 function votes(){const t=td(),a=monday(t),la=add(a,-7),lt=add(t,-7),first=firstDay()>=a;
   return '<p class="lead">Everything you finish is a vote for who you are becoming.</p>'+(S.lines.map(x=>[x,count(x.from,a,t),count(x.from,la,lt)]).map(([x,v,l])=>`<div class="vote"><span class="giant">${v}</span><span><b>${esc(x.t)}</b>${first?'this week':v>l?`${v-l} more than by this time last week`:v<l?`${l} by this time last week`:'Same as this time last week'}</span></div>`).join('')||'<p>Tap Edit to write your first one.</p>')}
@@ -201,7 +205,7 @@ async function readFile(f){let d;try{if(f.size>2e7)throw 0;d=clean(JSON.parse(aw
 function begin(){try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist().catch(()=>{})}catch(e){}}
 
 /* ---------- drawing ---------- */
-const IC={now:['Now','<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600l1.500 1.500M16.900 16.900l1.500 1.500M5.600 18.400l1.500-1.500M16.900 7.100l1.500-1.500"/>'],time:['Time','<circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l3.500 2"/>'],people:['People','<circle cx="9" cy="8.500" r="3.500"/><path d="M2.500 20c0-4 3-6 6.500-6s6.500 2 6.500 6M16 5.500a3.300 3.300 0 0 1 0 6.300M18 14.600c2.200.7 3.500 2.600 3.500 5.400"/>'],goals:['Goals','<path d="M12 3.500l2.600 5.500 6 .8-4.400 4.200 1.100 6L12 17.100 6.700 20l1.100-6L3.400 9.800l6-.8z"/>'],progress:['Progress','<path d="M5 20v-7M12 20V5M19 20v-10"/>']};
+const IC={now:['Now','<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600l1.500 1.500M16.900 16.900l1.500 1.500M5.600 18.400l1.500-1.500M16.900 7.100l1.500-1.500"/>'],time:['Time','<circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l3.500 2"/>'],people:['People','<circle cx="9" cy="8.500" r="3.500"/><path d="M2.500 20c0-4 3-6 6.500-6s6.500 2 6.500 6M16 5.500a3.300 3.300 0 0 1 0 6.300M18 14.600c2.200.7 3.500 2.600 3.500 5.400"/>'],goals:['Goals','<path d="M12 3.500l2.600 5.500 6 .8-4.400 4.200 1.100 6L12 17.100 6.700 20l1.100-6L3.400 9.800l6-.8z"/>'],thoughts:['Thoughts','<path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-4.500 3.500V17H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/>'],progress:['Progress','<path d="M5 20v-7M12 20V5M19 20v-10"/>']};
 function tally(){if(tab!=='now'||editing||backup||!S)return;const L=shown(when),A=[...leaves(L).map(x=>did(x,L)),...(when===1?todos().map(x=>!!x.d):[])],d=A.filter(Boolean).length;$('n').textContent=A.length?`${d} of ${A.length}`:'';const f=$('fin');f.hidden=!(A.length&&d===A.length);f.textContent=['Morning done. Go get it.','Everything is done. Enjoy your day.','All done. Sleep well.'][when]}
 function draw(){const c=COLORS[when],r=document.documentElement.style,m=$('m');r.setProperty('--bg',c[0]);r.setProperty('--ink',c[1]);document.querySelector('meta[name=theme-color]').content=c[0];
   if(S)snap();
@@ -211,7 +215,8 @@ function draw(){const c=COLORS[when],r=document.documentElement.style,m=$('m');r
   $('b-edit').hidden=!S||backup||!E[tab];$('b-edit').textContent=editing?'Done':'Edit';$('b-back').hidden=!S||backup||editing;
   const l=localStorage.getItem(KEY+'-backup');$('b-back').textContent=S&&between(l||firstDay(),td())>=14?'Back up soon':'Backup';
   $('nav').hidden=!S;$('nav').innerHTML=Object.entries(IC).map(([k,v])=>`<button id="n-${k}" data-tab="${k}" aria-pressed="${k===tab&&!backup}"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">${v[1]}</svg>${v[0]}</button>`).join('');
-  tally();save()}
+  m.querySelectorAll('textarea').forEach(grow);tally();save()}
+const grow=x=>{x.style.height='auto';x.style.height=x.scrollHeight+'px'};
 const redraw=()=>{const a=document.activeElement,id=a&&a.id;draw();if(id&&$(id))$(id).focus({preventScroll:true})};
 const top=()=>scrollTo(0,0);
 
@@ -260,7 +265,7 @@ function act(li,a){const k=li.dataset.k,id=li.dataset.id;
   const gone=[x,...(k==='H'?kids(L,x):[])];gone.forEach(y=>L.splice(L.indexOf(y),1));
   if(k==='H'){dropRefs(gone.map(y=>'h:'+y.id));if(L[0])L[0].sub=0}if(k==='cats')dropRefs(['c:'+x.id]);if(k==='family')S.calls=S.calls.filter(c=>c.f!==x.id);
   if(k==='L'&&x.calls)S.calls=S.calls.filter(c=>!x.calls.includes(c.id));
-  ed=null;redraw();toast('Deleted: '+(x.t||x.sub||x.cat),true)}
+  ed=null;redraw();{const n=x.t||x.sub||x.cat;toast('Deleted: '+(n.length>40?n.slice(0,40)+'…':n),true)}}
 const paint=(li,d)=>{li.classList.toggle('done',!!d);li.querySelector('.row').setAttribute('aria-pressed',!!d)};
 const buzz=on=>{if(on&&navigator.vibrate)try{navigator.vibrate(12)}catch(e){}};
 
@@ -271,8 +276,8 @@ $('nav').onclick=e=>{const b=e.target.closest('button');if(b){tab=b.dataset.tab;
 $('b-edit').onclick=()=>{editing=!editing;ed=pick=null;draw();top()};
 $('b-back').onclick=()=>{backup=true;draw();top()};
 $('undo').onclick=()=>{if(prev){S=JSON.parse(prev);prev=null;ed=null;redraw();toast('Put back')}};
-M.addEventListener('submit',e=>{e.preventDefault();const f=e.target;if(f.dataset.form){submitForm(f.dataset.form);return}const i=f.querySelector('input'),t=i.value.trim();if(t)addTo(f.dataset.add,t)});
-M.addEventListener('input',e=>{const v=e.target.value;if(e.target.id==='eff')T.eff=+v;else if(e.target.id==='man')T.manual=Math.max(0,Math.min(1440,Math.floor(+v)||0));else return;save();if($('ev')){$('ev').textContent=T.eff+'%';$('ef2').textContent=hm(T.manual*T.eff/100)+' of real focus'}});
+M.addEventListener('submit',e=>{e.preventDefault();const f=e.target;if(f.dataset.form){submitForm(f.dataset.form);return}if(f.dataset.add==='thoughts'){const t=$('think').value.trim();if(!t)return;mark();S.thoughts.push({id:nid('o'),t,on:td(),at:Date.now()});T.draft='';$('think').blur();draw();toast('Kept',true);return}const i=f.querySelector('input'),t=i.value.trim();if(t)addTo(f.dataset.add,t)});
+M.addEventListener('input',e=>{const v=e.target.value;if(e.target.tagName==='TEXTAREA'){grow(e.target);if(e.target.id==='think'){T.draft=v;save()}return}if(e.target.id==='eff')T.eff=+v;else if(e.target.id==='man')T.manual=Math.max(0,Math.min(1440,Math.floor(+v)||0));else return;save();if($('ev')){$('ev').textContent=T.eff+'%';$('ef2').textContent=hm(T.manual*T.eff/100)+' of real focus'}});
 M.addEventListener('change',e=>{const i=e.target.id;if(i==='anyc'&&pick){mark();S.col[pick[1]]=e.target.value;redraw()}else if(i==='mon'){T.on=DATE.test(e.target.value)&&e.target.value<=td()?e.target.value:td();e.target.value=T.on;save()}else if(i==='file'&&e.target.files[0]){readFile(e.target.files[0]);e.target.value=''}});
 const byId={
   back(){const c=card;card=ed=null;redraw();top();$('c-'+c).focus({preventScroll:true})},
