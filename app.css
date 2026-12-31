@@ -156,3 +156,4 @@ main>header:empty{display:none}
 nav{grid-template-columns:repeat(6,minmax(0,1fr))}nav button{font-size:12px}
 .f textarea{display:block;width:100%;min-height:104px;resize:none;overflow:hidden;border:0;border-radius:var(--r);background:#fff;color:var(--ink);padding:14px 16px;font:400 17px/1.5 var(--fb)}.f textarea::placeholder{color:var(--soft);opacity:1}
 .th{margin:0 0 26px}.ths .row{font:400 17px/1.5 var(--fb);white-space:pre-wrap;overflow-wrap:anywhere;padding:16px 0}
+.f h2{margin:28px 0 2px}.f .hint{margin:0 0 4px}
